@@ -358,13 +358,29 @@ def _get_lanc(
     return left_out, right_out
 
 
-def _get_geno(pgen: PgenReader, indices: NDArray[np.unsignedinteger]) -> NDArray[np.int32]:
-    """Query genotypes"""
+# Number of int32 values in the buffer `_get_geno` reads through (128 MB).
+_GENO_BUFFER_SIZE = 2**25
+
+
+def _get_geno(pgen: PgenReader, indices: NDArray[np.unsignedinteger]) -> NDArray[np.int8]:
+    """Query phased genotypes as int8, shape (N, V, 2), with -9 for a missing allele.
+
+    pgenlib writes alleles only as int32, so variants are read in chunks into a fixed
+    int32 buffer and copied into the int8 result. This keeps the result 4x smaller and
+    the int32 memory bounded by the buffer.
+    """
     n = pgen.get_raw_sample_ct()
     v = len(indices)
-    alleles = np.empty((v, 2 * n), dtype=np.int32)
-    pgen.read_alleles_list(indices, alleles)
-    return alleles.reshape(v, n, 2).transpose(1, 0, 2)
+    geno = np.empty((n, v, 2), dtype=np.int8)
+    chunk_size = max(1, min(v, _GENO_BUFFER_SIZE // (2 * n)))
+    buffer = np.empty((chunk_size, 2 * n), dtype=np.int32)
+    for start in range(0, v, chunk_size):
+        chunk = indices[start : start + chunk_size]
+        alleles = buffer[: len(chunk)]
+        pgen.read_alleles_list(chunk, alleles)
+        stop = start + len(chunk)
+        geno[:, start:stop, :] = alleles.reshape(len(chunk), n, 2).transpose(1, 0, 2)
+    return geno
 
 
 def _validate_indices(indices: NDArray[np.integer], n_variants: int) -> NDArray[np.integer]:
@@ -584,14 +600,15 @@ class LancData:
         right_haps_mask = (lanc[:, :, 1:2] == ancestries[None, None, :]).astype(np.int32)
         return left_haps_mask + right_haps_mask
 
-    def get_geno(self, indices: NDArray[np.uint32]) -> NDArray[np.int32]:
+    def get_geno(self, indices: NDArray[np.uint32]) -> NDArray[np.int8]:
         """Query phased genotypes.
 
         Args:
             indices: An array of variant indices (0-based)
 
         Returns:
-            An array of phased genotypes, shape (N, V, 2)
+            An int8 array of phased genotypes, shape (N, V, 2), with -9 for a missing
+                allele
         """
 
         self._ensure_open()

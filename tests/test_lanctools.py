@@ -367,6 +367,17 @@ def test_get_geno(chr20_data):
     )
 
     np.testing.assert_equal(geno_arr, geno_true)
+    assert geno_arr.dtype == np.int8
+    assert geno_arr.flags.c_contiguous
+
+
+def test_get_geno_reads_in_chunks(chr20_data, monkeypatch):
+    """Reading through a buffer smaller than the request gives the same genotypes."""
+    indices = np.arange(0, 30, dtype=np.uint32)
+    expected = chr20_data.get_geno(indices)
+    n_samples = chr20_data.pgen.get_raw_sample_ct()
+    monkeypatch.setattr(core, "_GENO_BUFFER_SIZE", 2 * n_samples * 7)
+    np.testing.assert_equal(chr20_data.get_geno(indices), expected)
 
 
 def test_get_lanc_geno(chr20_data):
