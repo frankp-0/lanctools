@@ -24,17 +24,15 @@ jobs:
       - name: Install Python
         run: uv python install 3.10
 
-      - name: Create virtual environment
-        run: uv venv
-
-      - name: Install cibuildwheel
-        run: uv pip install cibuildwheel
-
       - name: Build wheels
         env:
           CIBW_BUILD: "*"
-          CIBW_SKIP: "pp*"
-        run: uv run -m cibuildwheel --output-dir dist
+          # numba, a dependency, has no 32-bit or musllinux wheels, so these lanctools
+          # wheels could not be installed
+          CIBW_SKIP: "pp* *i686 *musllinux*"
+        # uvx runs cibuildwheel in its own environment, keeping the checkout free of a
+        # project .venv and build/ that would be copied into every build container
+        run: uvx cibuildwheel --output-dir dist
 
       - name: Build sdist
         if: matrix.os == 'ubuntu-latest'
