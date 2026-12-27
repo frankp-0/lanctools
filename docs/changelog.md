@@ -2,6 +2,15 @@
 
 Notable changes to lanctools (starting with v1.0.0) will be documented here.
 
+## [v2.0.0] - 2026-12-27
+
+[v2.0.0]: https://github.com/frankp-0/lanctools/compare/v1.0.3...v2.0.0>
+
+### Changed
+
+- `get_geno` returns int8 instead of int32 (4x less memory), as a contiguous
+  (N, V, 2) array. Missing alleles are still -9.
+
 ## [v1.0.3] - 2026-08-30
 
 [v1.0.3]: https://github.com/frankp-0/lanctools/compare/v1.0.1...v1.0.3>
